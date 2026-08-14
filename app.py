@@ -43,6 +43,18 @@ except Exception as e:
     st.error(f"Error cargando modelo o datos: {e}")
     st.stop()
 
+
+def formatear_cop(valor):
+    return f"COP {valor:,.2f}"
+
+
+def formatear_delta_cop(valor):
+    if valor > 0:
+        return f"+COP {valor:,.2f}"
+    if valor < 0:
+        return f"-COP {abs(valor):,.2f}"
+    return "COP 0.00"
+
 # Ordenar para garantizar secuencia temporal
 df_base = df_base.sort_values(by=['producto_id', 'fecha']).reset_index(drop=True)
 productos = df_base['nombre'].unique().tolist()
@@ -104,11 +116,10 @@ def predecir_escenario(df_prod, desc_val, esc_comp):
         
         # Extraer fila y predecir
         X_row = df_sim.loc[[i], features]
-        pred = model.predict(X_row)[0]
-        pred = max(0, round(pred)) # unidades >= 0
+        pred = max(0, float(model.predict(X_row)[0]))
         predicciones.append(pred)
         
-        # Actualizar lags para el SIGUIENTE día recursivamente
+        # Actualizar lags con la prediccion continua para conservar sensibilidad
         lags_actuales = [pred] + lags_actuales[:-1]
         
     df_sim['prediccion_unidades'] = predicciones
@@ -139,11 +150,41 @@ total_unidades = df_res['prediccion_unidades'].sum()
 total_ingresos = df_res['ingresos_proyectados'].sum()
 precio_promedio = df_res['precio_venta'].mean()
 desc_promedio = df_res['descuento_porcentaje'].mean()
+total_unidades_base = df_res_0['prediccion_unidades'].sum()
+total_ingresos_base = df_res_0['ingresos_proyectados'].sum()
 
-col1.metric("🛒 Unidades Totales", f"{int(total_unidades)}")
-col2.metric("💶 Ingresos Proyectados", f"€{total_ingresos:,.2f}")
-col3.metric("💵 Precio Promedio", f"€{precio_promedio:,.2f}")
+col1.metric("🛒 Unidades Totales", f"{total_unidades:.2f}")
+col2.metric("Ingresos Proyectados", formatear_cop(total_ingresos))
+col3.metric("Precio Promedio", formatear_cop(precio_promedio))
 col4.metric("🏷️ Descuento Promedio", f"{desc_promedio:.1f}%")
+
+st.markdown("<br>", unsafe_allow_html=True)
+
+# --- IMPACTO DEL ESCENARIO ACTIVO ---
+st.markdown("### 🎯 Impacto del Escenario Activo")
+st.caption("Comparativa del escenario seleccionado frente al escenario base Actual (0%).")
+
+delta_unidades = total_unidades - total_unidades_base
+delta_ingresos = total_ingresos - total_ingresos_base
+precio_competencia_promedio = df_res['precio_competencia'].mean()
+ratio_precio_promedio = df_res['ratio_precio'].mean()
+
+e1, e2, e3, e4 = st.columns(4)
+
+e1.metric("Escenario Activo", escenario_comp)
+e2.metric("Precio Competencia Prom.", formatear_cop(precio_competencia_promedio))
+e3.metric("Ratio Precio Prom.", f"{ratio_precio_promedio:.3f}")
+e4.metric(
+    "Delta Ingresos vs Actual",
+    formatear_cop(total_ingresos),
+    delta=formatear_delta_cop(delta_ingresos)
+)
+
+st.metric(
+    "Delta Unidades vs Actual",
+    f"{total_unidades:.2f}",
+    delta=f"{delta_unidades:+.2f}"
+)
 
 st.markdown("<br>", unsafe_allow_html=True)
 
@@ -197,11 +238,11 @@ df_tabla['Fecha'] = df_tabla['Fecha'].dt.strftime('%Y-%m-%d')
 
 st.dataframe(
     df_tabla.style.format({
-        'Precio Venta': '€{:.2f}',
-        'Precio Competencia': '€{:.2f}',
+        'Precio Venta': formatear_cop,
+        'Precio Competencia': formatear_cop,
         'Descuento': '{:.1f}%',
-        'Unidades': '{:.0f}',
-        'Ingresos': '€{:.2f}'
+        'Unidades': '{:.2f}',
+        'Ingresos': formatear_cop
     }),
     use_container_width=True
 )
@@ -216,18 +257,18 @@ c1, c2, c3 = st.columns(3)
 
 with c1:
     st.markdown("**Sin Cambios (0%)**")
-    st.metric("Unidades", f"{int(df_res_0['prediccion_unidades'].sum())}")
-    st.metric("Ingresos", f"€{df_res_0['ingresos_proyectados'].sum():,.2f}")
+    st.metric("Unidades", f"{df_res_0['prediccion_unidades'].sum():.2f}")
+    st.metric("Ingresos", formatear_cop(df_res_0['ingresos_proyectados'].sum()))
 
 with c2:
     st.markdown("**Competencia Baja (-5%)**")
-    st.metric("Unidades", f"{int(df_res_minus5['prediccion_unidades'].sum())}")
-    st.metric("Ingresos", f"€{df_res_minus5['ingresos_proyectados'].sum():,.2f}")
+    st.metric("Unidades", f"{df_res_minus5['prediccion_unidades'].sum():.2f}")
+    st.metric("Ingresos", formatear_cop(df_res_minus5['ingresos_proyectados'].sum()))
 
 with c3:
     st.markdown("**Competencia Alta (+5%)**")
-    st.metric("Unidades", f"{int(df_res_plus5['prediccion_unidades'].sum())}")
-    st.metric("Ingresos", f"€{df_res_plus5['ingresos_proyectados'].sum():,.2f}")
+    st.metric("Unidades", f"{df_res_plus5['prediccion_unidades'].sum():.2f}")
+    st.metric("Ingresos", formatear_cop(df_res_plus5['ingresos_proyectados'].sum()))
 
 st.markdown("<br>", unsafe_allow_html=True)
 st.success("✅ Simulación completada con éxito")
