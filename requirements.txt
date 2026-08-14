@@ -1,0 +1,8 @@
+holidays
+jupyter
+matplotlib
+numpy
+pandas
+seaborn
+scikit-learn
+streamlit

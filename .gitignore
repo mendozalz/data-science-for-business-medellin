@@ -1,0 +1,5 @@
+.agent
+data/processed
+models
+guias
+conversor_data.ipynb
